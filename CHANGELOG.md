@@ -1,3 +1,15 @@
+## [2.0.0] - 2026-12-28
+
+### Upgrading from 1.x
+
+- This release requires Rails 8.1.4.1 or later in the 8.x series. Upgrade Rails first. Rails 7.2 and 8.0 have reached the end of security support. See [the Rails security release](https://rubyonrails.org/2026/11/4/Rails-8.0.5.2-and-8.1.4.1-have-been-released) and [maintenance policy](https://rubyonrails.org/maintenance).
+- No migrations or changes to existing packs are required. You can keep `wallets` 0.4.2 or 0.4.3, or upgrade to 0.5.x.
+- For Stripe, pair Pay 12.5 with `stripe ~> 21`, Pay 12.3 or 12.4 with `stripe ~> 20`, and the supported earlier Pay versions with `stripe ~> 19`. The test matrix exercises each pairing.
+
+### Added
+
+- A credit pack can name an existing Stripe product with `stripe_product "prod_…"`. Checkout uses the catalog description and the amount and currency configured in the pack. A shared Stripe account can now use a stable product ID for invoice routing. The default still uses inline product details. This setting affects future checkouts only.
+
 ## [1.2.0] - 2026-10-26
 
 ### Added

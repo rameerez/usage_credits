@@ -3,7 +3,7 @@
 require "test_helper"
 
 # What leaving a transaction block with `return`, `break` or `throw` does on
-# the Rails versions usage_credits supports (>= 7.2.3.1): the transaction
+# the Rails versions usage_credits supports: the transaction
 # commits. Rails 7.0 rolled back such a block, without an exception, when the
 # block had written in its own transaction, and 7.1 did too unless
 # `commit_transaction_on_non_local_return` was set; 7.2 commits it, and rolls

@@ -12,7 +12,7 @@ module UsageCredits
     attr_reader :name,
       :credits, :bonus_credits,
       :price_cents, :price_currency,
-      :metadata
+      :metadata, :stripe_product_id
 
     def initialize(name)
       @name = name
@@ -50,6 +50,16 @@ module UsageCredits
         raise ArgumentError, "Invalid currency. Must be one of: #{UsageCredits::Configuration::VALID_CURRENCIES.join(", ")}"
       end
       @price_currency = currency.to_s.upcase
+    end
+
+    # Use one existing product across purchases. Stripe still gets the
+    # amount and currency from this pack, even if the product has a price.
+    def stripe_product(id)
+      unless id.is_a?(String) && id.ascii_only? && id.match?(/\Aprod_[A-Za-z0-9_]{1,250}\z/)
+        raise ArgumentError, "Expected a Stripe product ID starting with prod_"
+      end
+
+      @stripe_product_id = id.dup.freeze
     end
 
     # Add custom metadata
@@ -180,10 +190,7 @@ module UsageCredits
           price_data: {
             currency: price_currency.downcase,
             unit_amount: price_cents,
-            product_data: {
-              name: display_name,
-              description: display_description
-            }
+            **checkout_product
           },
           quantity: 1
         }],
@@ -205,6 +212,12 @@ module UsageCredits
     end
 
     private
+
+    def checkout_product
+      return {product: stripe_product_id} if stripe_product_id
+
+      {product_data: {name: display_name, description: display_description}}
+    end
 
     def merge_hash_options!(options, key)
       values = [options.delete(key.to_s), options.delete(key)].compact

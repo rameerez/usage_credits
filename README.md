@@ -19,10 +19,10 @@ All with a simple DSL that reads just like English.
 
 **Requirements**
 
-- Ruby 3.2+ and Rails 7.2.3.1–8.x. Ruby 3.2 is the security floor because current patched versions of transitive Rails dependencies no longer support Ruby 3.1.
+- Ruby 3.2+ and Rails 8.1.4.1 or later in the 8.x series. Upgrade Rails before moving from `usage_credits` 1.x to 2.x. See the [Rails security release](https://rubyonrails.org/2026/11/4/Rails-8.0.5.2-and-8.1.4.1-have-been-released).
 - An ActiveJob backend (Sidekiq, `solid_queue`, etc.) for subscription credit fulfillment
-- [`pay`](https://github.com/pay-rails/pay) 11.6.2–11.x or 12.1.1–12.x for payment integration. Pay 11.6.2 is the security floor because it fixes [GHSA-mjgf-xj26-9qf9](https://github.com/pay-rails/pay/security/advisories/GHSA-mjgf-xj26-9qf9). Pay 12.0.0 and 12.1.0 are excluded because they accept forged Paddle Billing and Lemon Squeezy webhooks when no signing secret is set ([GHSA-5p37-w3f3-55pm](https://github.com/pay-rails/pay/security/advisories/GHSA-5p37-w3f3-55pm), [GHSA-6mr3-672j-v5hf](https://github.com/pay-rails/pay/security/advisories/GHSA-6mr3-672j-v5hf)). Pay 12.3 requires `stripe ~> 20` and, for Paddle, `paddle ~> 3` (Ruby 3.3+); Pay 11 and Pay 12.1.1–12.2 require `stripe ~> 19` and `paddle ~> 2.5`. If you use Lemon Squeezy and move to Pay 12, run Pay's one-time row update together with its line that moves `pause_starts_at` to `pause_resumes_at`, and read the 1.2.0 upgrade notes in the [CHANGELOG](CHANGELOG.md) first.
-- [`wallets`](https://github.com/rameerez/wallets) 0.4.2 or any later 0.4.x (installed automatically as the ledger core)
+- [`pay`](https://github.com/pay-rails/pay) 11.6.2–11.x or 12.1.1–12.x for payment integration. Pay 11.6.2 is the security floor because it fixes [GHSA-mjgf-xj26-9qf9](https://github.com/pay-rails/pay/security/advisories/GHSA-mjgf-xj26-9qf9). Pay 12.0.0 and 12.1.0 are excluded because they accept forged Paddle Billing and Lemon Squeezy webhooks when no signing secret is set ([GHSA-5p37-w3f3-55pm](https://github.com/pay-rails/pay/security/advisories/GHSA-5p37-w3f3-55pm), [GHSA-6mr3-672j-v5hf](https://github.com/pay-rails/pay/security/advisories/GHSA-6mr3-672j-v5hf)). Pay 12.5 requires `stripe ~> 21`. Pay 12.3 and 12.4 require `stripe ~> 20`. These versions require `paddle ~> 3` (Ruby 3.3+) if you use Paddle. Pay 11 and Pay 12.1.1–12.2 require `stripe ~> 19` and `paddle ~> 2.5`. If you use Lemon Squeezy and move to Pay 12, run Pay's one-time row update together with its line that moves `pause_starts_at` to `pause_resumes_at`, and read the 1.2.0 upgrade notes in the [CHANGELOG](CHANGELOG.md) first.
+- [`wallets`](https://github.com/rameerez/wallets) 0.4.2 through 0.5.x (installed automatically as the ledger core)
 
 ## 👨‍💻 Example
 
@@ -410,7 +410,26 @@ credit_pack :starter do
 end
 ```
 
-Then, you can prompt them to purchase it with our `pay`-based helpers:
+By default, Checkout builds an inline product from the pack's name and credit count.
+To give reporting tools and invoice integrations a stable product ID, create a
+product in the same Stripe account and mode as Checkout. Add `stripe_product`
+to the pack in your initializer.
+
+```ruby
+credit_pack :starter do
+  gives 1000.credits
+  costs 49.dollars
+  stripe_product ENV.fetch("STRIPE_STARTER_PRODUCT_ID")
+end
+```
+
+Use the product ID (`prod_…`). Checkout shows that product's catalog details
+and uses the pack's amount and currency. Choose separate products when buyers
+need different labels for different packs. This affects future checkouts only.
+Existing purchases, fulfillment metadata and refund handling stay the same.
+
+To start a purchase with the `pay` helper, use the configured pack.
+
 ```ruby
 # Create a Stripe Checkout session for purchase
 credit_pack = UsageCredits.find_credit_pack(:starter)

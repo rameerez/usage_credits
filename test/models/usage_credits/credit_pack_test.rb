@@ -529,6 +529,7 @@ class UsageCredits::CreditPackTest < ActiveSupport::TestCase
     mock_checkout_session = OpenStruct.new(url: "https://checkout.stripe.com/test")
 
     mock_payment_processor.expect(:checkout, mock_checkout_session) do |args|
+      refute args[:line_items].first[:price_data].key?(:product)
       product_data = args[:line_items].first[:price_data][:product_data]
 
       assert_equal "Starter pack", product_data[:name]
@@ -542,6 +543,58 @@ class UsageCredits::CreditPackTest < ActiveSupport::TestCase
     end
 
     mock_payment_processor.verify
+  end
+
+  test "a pack can use an existing Stripe product while retaining its own price and fulfillment metadata" do
+    UsageCredits.configure do |config|
+      config.credit_pack :starter do
+        gives 1000
+        bonus 100
+        costs 4900
+        currency :eur
+        stripe_product "prod_Pack01"
+      end
+    end
+
+    pack = UsageCredits.find_pack(:starter)
+    assert_equal "prod_Pack01", pack.stripe_product_id
+    processor = Minitest::Mock.new
+    processor.expect(:checkout, :session) do |args|
+      assert_equal [{price_data: {currency: "eur", unit_amount: 4900, product: "prod_Pack01"}, quantity: 1}], args[:line_items]
+      refute args.key?("line_items")
+      assert_equal "starter", args[:metadata][:pack_name].to_s
+      assert_equal "100", args[:payment_intent_data][:metadata][:bonus_credits].to_s
+      assert_equal "payment", args[:mode]
+      true
+    end
+
+    user = users(:rich_user)
+    user.stub(:payment_processor, processor) do
+      result = pack.create_checkout_session(user, "line_items" => [], :line_items => [{price: "price_wrong"}])
+      assert_equal :session, result
+    end
+    processor.verify
+  end
+
+  test "a Stripe product is specific to its pack and cannot change through the input string" do
+    pack = UsageCredits::CreditPack.new(:starter)
+    id = +"prod_Starter_US"
+    pack.stripe_product id
+    id.replace("prod_other")
+
+    assert_equal "prod_Starter_US", pack.stripe_product_id
+    assert_predicate pack.stripe_product_id, :frozen?
+    assert_nil UsageCredits::CreditPack.new(:large).stripe_product_id
+  end
+
+  test "a supplied Stripe product must be a product ID" do
+    pack = UsageCredits::CreditPack.new(:starter)
+    [nil, false, 1, [], {}, :prod_symbol, "", "prod_", "price_wrong", "prod_a b", "prod_A\n",
+      "prod_a/b", "prod_#{"a" * 251}"].each do |id|
+      error = assert_raises(ArgumentError) { pack.stripe_product(id) }
+      assert_includes error.message, "product"
+    end
+    assert_nil pack.stripe_product_id
   end
 
   # ========================================
